@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>華圓池上飯包-冬山店 營利計算</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,"Noto Sans TC",sans-serif;margin:0;background:#fff8ec;color:#222}
+header{background:#b91c1c;color:#fff;padding:18px}h1{margin:0;font-size:24px}.sub{opacity:.9;margin-top:6px}
+main{max-width:1180px;margin:auto;padding:16px}.card{background:#fff;border:1px solid #ead9bd;border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 2px 8px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}label{font-size:14px;color:#555}input,select{width:100%;padding:10px;margin-top:4px;border:1px solid #ccc;border-radius:8px;font-size:16px}
+button{background:#b91c1c;color:#fff;border:0;border-radius:9px;padding:10px 16px;cursor:pointer;font-size:15px}button.alt{background:#444}button.light{background:#f3e2c7;color:#333}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.kpi{background:#fff7e6;border-radius:12px;padding:14px}.kpi b{font-size:24px;display:block}.neg{color:#b91c1c}.pos{color:#15803d}
+table{width:100%;border-collapse:collapse;overflow-x:auto;display:block}th,td{border-bottom:1px solid #eee;padding:8px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+#gate{position:fixed;inset:0;background:#fff8ec;display:flex;align-items:center;justify-content:center;z-index:9}.gatebox{background:#fff;padding:28px;border-radius:16px;max-width:360px;width:90%;box-shadow:0 8px 30px #0002}
+canvas{width:100%;height:320px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.note{color:#666;font-size:13px;line-height:1.6}
+</style></head><body>
+<div id="gate"><div class="gatebox"><h2>華圓池上飯包-冬山店</h2><p>營利計算，請輸入密碼</p><input id="pw" type="password" placeholder="密碼" onkeydown="if(event.key==='Enter')unlock()"><br><br><button onclick="unlock()" style="width:100%">進入</button><p id="pwerr" class="neg"></p></div></div>
+<header><h1>華圓池上飯包-冬山店 營利計算</h1><div class="sub">宜蘭縣冬山鄉冬山路一段760號｜訂購專線 (03) 959-2500｜10:30–19:00</div></header>
+<main>
+<section class="card"><div class="row"><label>月份<input id="month" type="month"></label><button onclick="saveMonth()">儲存本月</button><button class="alt" onclick="newMonth()">新增月份</button><button class="light" onclick="delMonth()">刪除本月</button></div>
+<p class="note">資料只存在這台裝置的瀏覽器（localStorage），不會上傳。換裝置請用下方匯出／匯入 JSON。</p></section>
+
+<section class="card"><h2>營收</h2><div class="grid"><label>營收（元）<input data-k="revenue" type="number" min="0" oninput="calc()"></label></div></section>
+<section class="card"><h2>變動成本</h2><div class="grid" id="varGrid"></div></section>
+<section class="card"><h2>固定成本</h2><div class="grid" id="fixGrid"></div></section>
+
+<section class="card"><h2>本月結果</h2><div class="kpis" id="kpis"></div><div id="detail"></div></section>
+<section class="card"><h2>多月份比較</h2><canvas id="chart" width="1000" height="320"></canvas><div id="compare"></div></section>
+<section class="card"><h2>備份</h2><div class="row"><button onclick="exportJSON()">匯出 JSON</button><label class="light" style="padding:10px 16px;border-radius:9px;cursor:pointer">匯入 JSON<input type="file" accept=".json" hidden onchange="importJSON(this)"></label><button class="alt" onclick="exportCSV()">匯出 CSV</button></div>
+<p class="note">提醒：GitHub 公開倉庫的原始碼任何人可讀，密碼只擋一般瀏覽；實際金額不要寫進程式碼，只存在本機或備份檔。</p></section>
+</main>
+<script>
+const HASH="a167e545bf274f30547a26af2d5dff8d025ac3136320b34c40a953c45abb86d5"; // 預設密碼 dongshan2500，請自行更換雜湊
+async function unlock(){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(document.getElementById('pw').value));const h=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');if(h===HASH){sessionStorage.setItem('hy_ok','1');document.getElementById('gate').style.display='none'}else document.getElementById('pwerr').textContent='密碼錯誤'}
+if(sessionStorage.getItem('hy_ok'))document.getElementById('gate').style.display='none';
+const VAR=[["chicken","雞肉"],["pork","豬肉"],["veg","青菜"],["egg","雞蛋"],["hq","總部"],["grocery","雜貨"],["duoduo","多多"],["varOther","其他變動成本"]];
+const FIX=[["gas","瓦斯"],["electric","電費"],["water","水費"],["tax","營業稅"],["rent","房租"],["salary","薪資"],["security","保全"],["bonus","月獎金"],["disinfect","消毒"],["misc","雜支"],["fixOther","其他固定成本"]];
+for(const [id,grid] of [["varGrid",VAR],["fixGrid",FIX]])document.getElementById(id).innerHTML=grid.map(([k,n])=>`<label>${n}（元）<input data-k="${k}" type="number" min="0" oninput="calc()"></label>`).join('');
+let db=JSON.parse(localStorage.getItem('huayuan_profit')||'{}');
+const $=k=>document.querySelector(`[data-k="${k}"]`), num=k=>parseFloat($(k).value)||0;
+const fmt=n=>Math.round(n).toLocaleString('zh-TW'), pct=(a,b)=>b?(a/b*100).toFixed(1)+'%':'—';
+function current(){let o={};document.querySelectorAll('[data-k]').forEach(i=>o[i.dataset.k]=parseFloat(i.value)||0);return o}
+function totals(o){const v=VAR.reduce((s,[k])=>s+(o[k]||0),0),f=FIX.reduce((s,[k])=>s+(o[k]||0),0),r=o.revenue||0,g=r-v,n=g-f;return{r,v,f,g,n}}
+function calc(){const o=current(),t=totals(o);
+document.getElementById('kpis').innerHTML=[["營收",t.r,""],["變動成本",t.v,pct(t.v,t.r)],["毛利",t.g,pct(t.g,t.r)],["固定成本",t.f,pct(t.f,t.r)],["淨利",t.n,pct(t.n,t.r)],["淨利率",null,pct(t.n,t.r)]].map(([n,v,p])=>`<div class="kpi">${n}<b class="${v<0?'neg':''}">${v===null?p:fmt(v)}</b>${v===null?'':'占營收 '+p}</div>`).join('');
+document.getElementById('detail').innerHTML='<table><tr><th>項目</th><th>金額</th><th>占營收</th></tr>'+[...VAR,...FIX].map(([k,n])=>`<tr><td>${n}</td><td>${fmt(o[k]||0)}</td><td>${pct(o[k]||0,t.r)}</td></tr>`).join('')+'</table>';draw()}
+function saveMonth(){const m=document.getElementById('month').value;if(!m)return alert('請先選月份');db[m]=current();localStorage.setItem('huayuan_profit',JSON.stringify(db));calc();alert('已儲存 '+m)}
+function loadMonth(m){document.getElementById('month').value=m;const o=db[m]||{};document.querySelectorAll('[data-k]').forEach(i=>i.value=o[i.dataset.k]||'');calc()}
+function newMonth(){const d=new Date(),m=d.toISOString().slice(0,7);loadMonth(m)}
+function delMonth(){const m=document.getElementById('month').value;if(m&&confirm('刪除 '+m+'？')){delete db[m];localStorage.setItem('huayuan_profit',JSON.stringify(db));loadMonth(m)}}
+document.getElementById('month').addEventListener('change',e=>loadMonth(e.target.value));
+function draw(){const ms=Object.keys(db).sort();document.getElementById('compare').innerHTML=ms.length?'<table><tr><th>月份</th><th>營收</th><th>變動成本</th><th>毛利</th><th>毛利率</th><th>固定成本</th><th>淨利</th><th>淨利率</th></tr>'+ms.map(m=>{const t=totals(db[m]);return`<tr><td><a href="#" onclick="loadMonth('${m}');return false">${m}</a></td><td>${fmt(t.r)}</td><td>${fmt(t.v)}</td><td>${fmt(t.g)}</td><td>${pct(t.g,t.r)}</td><td>${fmt(t.f)}</td><td class="${t.n<0?'neg':'pos'}">${fmt(t.n)}</td><td>${pct(t.n,t.r)}</td></tr>`}).join('')+'</table>':'<p class="note">尚無已儲存月份。</p>';
+const c=document.getElementById('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);if(!ms.length)return;
+const vals=ms.flatMap(m=>{const t=totals(db[m]);return[t.r,t.n]}),max=Math.max(...vals,1),min=Math.min(...vals,0),H=260,base=40+H*(max/(max-min||1));
+x.strokeStyle='#999';x.beginPath();x.moveTo(40,base);x.lineTo(980,base);x.stroke();
+const bw=Math.min(46,880/ms.length/2.4);
+ms.forEach((m,i)=>{const t=totals(db[m]),cx=70+i*(900/ms.length);
+[[t.r,'#d97706',-bw],[t.n,t.n<0?'#b91c1c':'#15803d',2]].forEach(([v,col,off])=>{const h=H*Math.abs(v)/(max-min||1);x.fillStyle=col;x.fillRect(cx+off,v>=0?base-h:base,bw,h)});
+x.fillStyle='#333';x.font='13px sans-serif';x.fillText(m,cx-bw,305)});
+x.fillStyle='#d97706';x.fillRect(70,8,14,14);x.fillStyle='#333';x.fillText('營收',90,20);x.fillStyle='#15803d';x.fillRect(150,8,14,14);x.fillStyle='#333';x.fillText('淨利',170,20)}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+function exportJSON(){download('huayuan-profit-backup.json',JSON.stringify(db,null,2),'application/json')}
+function importJSON(inp){const f=inp.files[0];if(!f)return;f.text().then(s=>{db=JSON.parse(s);localStorage.setItem('huayuan_profit',JSON.stringify(db));const ms=Object.keys(db).sort();loadMonth(ms[ms.length-1]||new Date().toISOString().slice(0,7));alert('匯入完成')}).catch(()=>alert('檔案格式錯誤'))}
+function exportCSV(){const rows=[['月份','營收','變動成本','毛利','毛利率','固定成本','淨利','淨利率']];Object.keys(db).sort().forEach(m=>{const t=totals(db[m]);rows.push([m,t.r,t.v,t.g,pct(t.g,t.r),t.f,t.n,pct(t.n,t.r)])});download('huayuan-profit.csv','\ufeff'+rows.map(r=>r.join(',')).join('\n'),'text/csv')}
+const ms=Object.keys(db).sort();loadMonth(ms[ms.length-1]||new Date().toISOString().slice(0,7));
+</script></body></html>
